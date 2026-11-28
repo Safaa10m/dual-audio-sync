@@ -27,62 +27,68 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
+      - name: Clean pubspec.yaml
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          if os.path.exists("pubspec.yaml"):
+              with open("pubspec.yaml", "r", encoding="utf-8") as f:
+                  lines = f.readlines()
+
+              cleaned = []
+              for line in lines:
+                  if re.match(r'^\s*ffmpeg_kit_flutter_audio\s*:', line):
+                      continue
+                  if "kotlin_version" in line and "<" in line:
+                      continue
+                  cleaned.append(line)
+
+              with open("pubspec.yaml", "w", encoding="utf-8") as f:
+                  f.writelines(cleaned)
+          EOF
+
       - name: Generate Android platform files if missing
         run: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
           fi
 
-      - name: Remove retired ffmpeg_kit_flutter_audio from pubspec.yaml
-        run: |
-          python3 - << 'EOF'
-          import os, re
-
-          pubspec_path = "pubspec.yaml"
-          if os.path.exists(pubspec_path):
-              with open(pubspec_path, "r", encoding="utf-8") as f:
-                  lines = f.readlines()
-
-              filtered = [
-                  line for line in lines
-                  if not re.match(r'^\s*ffmpeg_kit_flutter_audio\s*:', line)
-              ]
-
-              with open(pubspec_path, "w", encoding="utf-8") as f:
-                  f.writelines(filtered)
-          EOF
-
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Configure Android SDK 36 and Gradle properties
+      - name: Write clean root build.gradle and fix subprojects
         run: |
           python3 - << 'EOF'
           import glob, os, re
 
-          root_gradle = "android/build.gradle"
-          ext_block = """
-          ext.kotlin_version = '1.9.24'
-          ext.flutter = [
-              compileSdkVersion: 36,
-              targetSdkVersion: 36,
-              minSdkVersion: 24,
-              ndkVersion: "25.1.8937393"
-          ]
-          """
-          if os.path.exists(root_gradle):
-              with open(root_gradle, "r", encoding="utf-8") as f:
-                  rg = f.read()
+          clean_root_gradle = """buildscript {
+              ext.kotlin_version = '1.9.24'
+              ext.flutter = [
+                  compileSdkVersion: 36,
+                  targetSdkVersion: 36,
+                  minSdkVersion: 24,
+                  ndkVersion: "25.1.8937393"
+              ]
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://jitpack.io' }
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.3.2'
+                  classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+              }
+          }
 
-              rg = re.sub(r'(ext\.kotlin_version\s*=)[^\n\r]+', r"\1 '1.9.24'", rg)
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://jitpack.io' }
+              }
+          }
 
-              if "ext.kotlin_version" not in rg:
-                  rg = "ext.kotlin_version = '1.9.24'\n" + rg
-
-              if "ext.flutter" not in rg:
-                  rg = ext_block + "\n" + rg
-
-              sub_hook = """
           subprojects { subproject ->
               subproject.plugins.withId('com.android.library') {
                   subproject.android {
@@ -94,25 +100,27 @@ jobs:
                       compileSdk = 36
                   }
               }
-          }
-          """
-              rg = re.sub(r'\nsubprojects\s*\{[\s\S]*?\n\}\s*$', '', rg)
-              if "plugins.withId('com.android.library')" not in rg:
-                  rg = rg + "\n" + sub_hook
-
-              if "allprojects" not in rg:
-                  rg = rg + """
-          allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-                  maven { url 'https://jitpack.io' }
+              subproject.tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions.jvmTarget = "17"
               }
           }
+
+          rootProject.buildDir = '../build'
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects {
+              project.evaluationDependsOn(':app')
+          }
+
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
           """
 
-              with open(root_gradle, "w", encoding="utf-8") as f:
-                  f.write(rg)
+          os.makedirs("android", exist_ok=True)
+          with open("android/build.gradle", "w", encoding="utf-8") as f:
+              f.write(clean_root_gradle)
 
           targets = glob.glob("android/**/build.gradle*", recursive=True)
           pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
@@ -120,6 +128,8 @@ jobs:
               targets += glob.glob(os.path.join(pub_cache, "**/android/build.gradle*"), recursive=True)
 
           for path in targets:
+              if os.path.abspath(path) == os.path.abspath("android/build.gradle"):
+                  continue
               with open(path, "r", encoding="utf-8") as f:
                   content = f.read()
 
@@ -128,27 +138,17 @@ jobs:
               content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
               content = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', content)
               content = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', content)
-
               content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', content)
               content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', content)
               content = re.sub(r'minSdk\s*=\s*\d+', 'minSdk = 24', content)
               content = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', content)
-
               content = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 36', content)
               content = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', content)
 
               if path.endswith(".kts"):
                   content = re.sub(r'compilerOptions\s*\{[\s\S]*?\n\s*\}', '', content)
-                  content = re.sub(
-                      r'(\bjvmTarget\s*)\.set\(([^\n\r]+)\)',
-                      r'\1 = \2',
-                      content
-                  )
-                  content = re.sub(
-                      r'(\bjvmTarget\s*)=\s*([^\n\r]+)',
-                      r'\1 = "17"',
-                      content
-                  )
+                  content = re.sub(r'(\bjvmTarget\s*)\.set\(([^\n\r]+)\)', r'\1 = \2', content)
+                  content = re.sub(r'(\bjvmTarget\s*)=\s*([^\n\r]+)', r'\1 = "17"', content)
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content)
