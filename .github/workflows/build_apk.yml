@@ -30,7 +30,7 @@ jobs:
       - name: Generate Android platform files if missing
         run: |
           if [ ! -d "android" ]; then
-            flutter create --platforms=android --org com.safaa.dualaudiosync .
+            flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
           fi
 
       - name: Install dependencies
