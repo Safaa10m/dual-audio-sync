@@ -27,37 +27,44 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      - name: Clean pubspec.yaml
+      - name: Clean old android folder and fix project files
         run: |
+          rm -rf android
           python3 - << 'EOF'
           import os, re
 
-          if os.path.exists("pubspec.yaml"):
-              with open("pubspec.yaml", "r", encoding="utf-8") as f:
-                  lines = f.readlines()
-
-              cleaned = []
-              for line in lines:
-                  if re.match(r'^\s*ffmpeg_kit_flutter_audio\s*:', line):
-                      continue
-                  if "kotlin_version" in line and "<" in line:
-                      continue
-                  cleaned.append(line)
-
-              with open("pubspec.yaml", "w", encoding="utf-8") as f:
-                  f.writelines(cleaned)
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in [".git", ".github"]]
+              for fname in files:
+                  if fname.endswith((".yaml", ".yml", ".gradle", ".kts", ".properties", ".dart")):
+                      fpath = os.path.join(root, fname)
+                      try:
+                          with open(fpath, "r", encoding="utf-8") as f:
+                              text = f.read()
+                          if "<latest-version>" in text or "ffmpeg_kit_flutter_audio" in text:
+                              lines = text.splitlines(keepends=True)
+                              new_lines = []
+                              for line in lines:
+                                  if "<latest-version>" in line:
+                                      if "kotlin_version" in line:
+                                          new_lines.append("ext.kotlin_version = '1.9.24'\n")
+                                      continue
+                                  if re.match(r'^\s*ffmpeg_kit_flutter_audio\s*:', line):
+                                      continue
+                                  new_lines.append(line)
+                              with open(fpath, "w", encoding="utf-8") as f:
+                                  f.writelines(new_lines)
+                      except Exception:
+                          pass
           EOF
 
-      - name: Generate Android platform files if missing
-        run: |
-          if [ ! -d "android" ]; then
-            flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
-          fi
+      - name: Generate fresh Android platform files
+        run: flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Write clean root build.gradle and fix subprojects
+      - name: Write clean root build.gradle and configure SDK 36
         run: |
           python3 - << 'EOF'
           import glob, os, re
