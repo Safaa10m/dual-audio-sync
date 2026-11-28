@@ -68,9 +68,6 @@ jobs:
                       compileSdk = 36
                   }
               }
-              subproject.tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  kotlinOptions.jvmTarget = "17"
-              }
           }
           """
               rg = re.sub(r'\nsubprojects\s*\{[\s\S]*?\n\}\s*$', '', rg)
@@ -103,9 +100,15 @@ jobs:
               content = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', content)
 
               if path.endswith(".kts"):
+                  content = re.sub(r'compilerOptions\s*\{[\s\S]*?\n\s*\}', '', content)
                   content = re.sub(
-                      r'(\bjvmTarget\s*)=\s*([^\n\r]*JvmTarget\.[^\n\r]+)',
-                      r'\1.set(\2)',
+                      r'(\bjvmTarget\s*)\.set\(([^\n\r]+)\)',
+                      r'\1 = \2',
+                      content
+                  )
+                  content = re.sub(
+                      r'(\bjvmTarget\s*)=\s*([^\n\r]+)',
+                      r'\1 = "17"',
                       content
                   )
 
