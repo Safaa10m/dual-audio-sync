@@ -74,6 +74,17 @@ jobs:
               if "plugins.withId('com.android.library')" not in rg:
                   rg = rg + "\n" + sub_hook
 
+              if "allprojects" not in rg:
+                  rg = rg + """
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://jitpack.io' }
+              }
+          }
+          """
+
               with open(root_gradle, "w", encoding="utf-8") as f:
                   f.write(rg)
 
