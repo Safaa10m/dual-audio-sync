@@ -33,12 +33,36 @@ jobs:
             flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
           fi
 
-      - name: Configure Android SDK 36 and subprojects
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Configure Android SDK 36 and Gradle properties
         run: |
           python3 - << 'EOF'
-          import glob, re
+          import glob, os, re
 
-          for path in glob.glob("android/**/build.gradle*", recursive=True):
+          root_gradle = "android/build.gradle"
+          ext_block = """
+          ext.flutter = [
+              compileSdkVersion: 36,
+              targetSdkVersion: 36,
+              minSdkVersion: 24,
+              ndkVersion: "25.1.8937393"
+          ]
+          """
+          if os.path.exists(root_gradle):
+              with open(root_gradle, "r", encoding="utf-8") as f:
+                  rg = f.read()
+              if "ext.flutter" not in rg:
+                  with open(root_gradle, "w", encoding="utf-8") as f:
+                      f.write(ext_block + "\n" + rg)
+
+          targets = glob.glob("android/**/build.gradle*", recursive=True)
+          pub_cache = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
+          if os.path.isdir(pub_cache):
+              targets += glob.glob(os.path.join(pub_cache, "**/android/build.gradle*"), recursive=True)
+
+          for path in targets:
               with open(path, "r", encoding="utf-8") as f:
                   content = f.read()
 
@@ -46,44 +70,18 @@ jobs:
               content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
               content = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', content)
               content = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', content)
+
               content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', content)
               content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', content)
               content = re.sub(r'minSdk\s*=\s*\d+', 'minSdk = 24', content)
               content = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', content)
+
               content = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 36', content)
               content = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', content)
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content)
-
-          root_gradle = "android/build.gradle"
-          hook = """
-          subprojects { subproject ->
-              subproject.plugins.withId('com.android.library') {
-                  subproject.android {
-                      compileSdk = 36
-                  }
-              }
-              subproject.plugins.withId('com.android.application') {
-                  subproject.android {
-                      compileSdk = 36
-                  }
-              }
-          }
-          """
-          try:
-              with open(root_gradle, "r", encoding="utf-8") as f:
-                  rg = f.read()
-              rg = re.sub(r'\nsubprojects\s*\{[\s\S]*?\n\}\s*$', '', rg)
-              if "plugins.withId('com.android.library')" not in rg:
-                  with open(root_gradle, "w", encoding="utf-8") as f:
-                      f.write(rg + "\n" + hook)
-          except FileNotFoundError:
-              pass
           EOF
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build Release APK
         run: flutter build apk --release
