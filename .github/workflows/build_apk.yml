@@ -62,6 +62,7 @@ jobs:
 
           root_gradle = "android/build.gradle"
           ext_block = """
+          ext.kotlin_version = '1.9.24'
           ext.flutter = [
               compileSdkVersion: 36,
               targetSdkVersion: 36,
@@ -72,6 +73,13 @@ jobs:
           if os.path.exists(root_gradle):
               with open(root_gradle, "r", encoding="utf-8") as f:
                   rg = f.read()
+
+              rg = re.sub(r"ext\.kotlin_version\s*=\s*['\"]<[^>]+>['\"]", "ext.kotlin_version = '1.9.24'", rg)
+              rg = re.sub(r"ext\.kotlin_version\s*=\s*<[^>]+>", "ext.kotlin_version = '1.9.24'", rg)
+
+              if "ext.kotlin_version" not in rg:
+                  rg = "ext.kotlin_version = '1.9.24'\n" + rg
+
               if "ext.flutter" not in rg:
                   rg = ext_block + "\n" + rg
 
@@ -116,6 +124,7 @@ jobs:
               with open(path, "r", encoding="utf-8") as f:
                   content = f.read()
 
+              content = re.sub(r"ext\.kotlin_version\s*=\s*['\"]<[^>]+>['\"]", "ext.kotlin_version = '1.9.24'", content)
               content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
               content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
               content = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', content)
