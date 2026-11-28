@@ -33,6 +33,25 @@ jobs:
             flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
           fi
 
+      - name: Remove retired ffmpeg_kit_flutter_audio from pubspec.yaml
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          pubspec_path = "pubspec.yaml"
+          if os.path.exists(pubspec_path):
+              with open(pubspec_path, "r", encoding="utf-8") as f:
+                  lines = f.readlines()
+
+              filtered = [
+                  line for line in lines
+                  if not re.match(r'^\s*ffmpeg_kit_flutter_audio\s*:', line)
+              ]
+
+              with open(pubspec_path, "w", encoding="utf-8") as f:
+                  f.writelines(filtered)
+          EOF
+
       - name: Install dependencies
         run: flutter pub get
 
