@@ -33,21 +33,52 @@ jobs:
             flutter create --platforms=android --project-name dual_audio_sync --org com.safaa.dualaudiosync .
           fi
 
-      - name: Configure Android SDK 36 and minSdk 24
+      - name: Configure Android SDK 36 and subprojects
         run: |
-          GRADLE_FILE="android/app/build.gradle"
-          if [ -f "$GRADLE_FILE" ]; then
-            sed -i 's/compileSdk[[:space:]]*=[[:space:]]*flutter\.compileSdkVersion/compileSdk = 36/g' "$GRADLE_FILE"
-            sed -i 's/compileSdkVersion[[:space:]]*flutter\.compileSdkVersion/compileSdkVersion 36/g' "$GRADLE_FILE"
-            sed -i 's/compileSdk[[:space:]]*=[[:space:]]*[0-9]\+/compileSdk = 36/g' "$GRADLE_FILE"
-            sed -i 's/compileSdkVersion[[:space:]]*[0-9]\+/compileSdkVersion 36/g' "$GRADLE_FILE"
-            sed -i 's/minSdk[[:space:]]*=[[:space:]]*flutter\.minSdkVersion/minSdk = 24/g' "$GRADLE_FILE"
-            sed -i 's/minSdkVersion[[:space:]]*flutter\.minSdkVersion/minSdkVersion 24/g' "$GRADLE_FILE"
-            sed -i 's/minSdk[[:space:]]*=[[:space:]]*[0-9]\+/minSdk = 24/g' "$GRADLE_FILE"
-            sed -i 's/minSdkVersion[[:space:]]*[0-9]\+/minSdkVersion 24/g' "$GRADLE_FILE"
-            sed -i 's/targetSdk[[:space:]]*=[[:space:]]*flutter\.targetSdkVersion/targetSdk = 36/g' "$GRADLE_FILE"
-            sed -i 's/targetSdkVersion[[:space:]]*flutter\.targetSdkVersion/targetSdkVersion 36/g' "$GRADLE_FILE"
-          fi
+          python3 - << 'EOF'
+          import glob, re
+
+          for path in glob.glob("android/**/build.gradle*", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
+              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
+              content = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', content)
+              content = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', content)
+              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', content)
+              content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', content)
+              content = re.sub(r'minSdk\s*=\s*\d+', 'minSdk = 24', content)
+              content = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', content)
+              content = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 36', content)
+              content = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', content)
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+          root_gradle = "android/build.gradle"
+          hook = """
+          subprojects { subproject ->
+              subproject.afterEvaluate {
+                  if (subproject.hasProperty('android')) {
+                      subproject.android {
+                          if (compileSdkVersion == null || compileSdkVersion < 36) {
+                              compileSdk = 36
+                          }
+                      }
+                  }
+              }
+          }
+          """
+          try:
+              with open(root_gradle, "r", encoding="utf-8") as f:
+                  rg = f.read()
+              if "subproject.afterEvaluate" not in rg:
+                  with open(root_gradle, "w", encoding="utf-8") as f:
+                      f.write(rg + "\n" + hook)
+          except FileNotFoundError:
+              pass
+          EOF
 
       - name: Install dependencies
         run: flutter pub get
