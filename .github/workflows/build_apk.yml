@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Configure Android SDK 36 and Gradle properties
+      - name: Configure Android SDK 36 and fix Gradle scripts
         run: |
           python3 - << 'EOF'
           import glob, os, re
@@ -78,6 +78,13 @@ jobs:
 
               content = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 36', content)
               content = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', content)
+
+              if path.endswith(".kts"):
+                  content = re.sub(
+                      r'(\bjvmTarget\s*)=\s*([^\n\r]+)',
+                      r'\1.set(\2)',
+                      content
+                  )
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content)
