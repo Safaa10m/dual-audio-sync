@@ -59,13 +59,14 @@ jobs:
           root_gradle = "android/build.gradle"
           hook = """
           subprojects { subproject ->
-              subproject.afterEvaluate {
-                  if (subproject.hasProperty('android')) {
-                      subproject.android {
-                          if (compileSdkVersion == null || compileSdkVersion < 36) {
-                              compileSdk = 36
-                          }
-                      }
+              subproject.plugins.withId('com.android.library') {
+                  subproject.android {
+                      compileSdk = 36
+                  }
+              }
+              subproject.plugins.withId('com.android.application') {
+                  subproject.android {
+                      compileSdk = 36
                   }
               }
           }
@@ -73,7 +74,8 @@ jobs:
           try:
               with open(root_gradle, "r", encoding="utf-8") as f:
                   rg = f.read()
-              if "subproject.afterEvaluate" not in rg:
+              rg = re.sub(r'\nsubprojects\s*\{[\s\S]*?\n\}\s*$', '', rg)
+              if "plugins.withId('com.android.library')" not in rg:
                   with open(root_gradle, "w", encoding="utf-8") as f:
                       f.write(rg + "\n" + hook)
           except FileNotFoundError:
